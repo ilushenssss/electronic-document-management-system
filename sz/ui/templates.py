@@ -3,7 +3,7 @@ import json
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                             QHeaderView, QLineEdit, QSplitter, QVBoxLayout, QWidget)
+                             QHeaderView, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout, QWidget)
 
 from .. import templates
 from .common import button, hbox, label, panel
@@ -33,10 +33,11 @@ class FieldsDialog(QDialog):
 
 
 class TemplateFieldsDialog(FieldsDialog):
-    def __init__(self, names, defaults, parent=None, options=None):
-        super().__init__('Заполнить поля шаблона',
-                         'Введите свои ответы или отметьте «По умолчанию», где оно задано.',
-                         160 + len(names) * 75, 'Вставить', QVBoxLayout, parent)
+    def __init__(self, names, defaults, parent=None, options=None, has_attachment=False):
+        hint = ('Введите свои ответы или отметьте «По умолчанию», где оно задано.' if names else
+                'Шаблон добавит текст в приложение. При необходимости дополните его.')
+        height = 160 + len(names) * 75 + (105 if has_attachment else 0)
+        super().__init__('Заполнить поля шаблона', hint, height, 'Вставить', QVBoxLayout, parent)
         form = self.form
         self.inputs = {}
         self.use_default = {}
@@ -58,9 +59,22 @@ class TemplateFieldsDialog(FieldsDialog):
             else:
                 form.addWidget(edit)
             self.inputs[key] = edit
+        self.attachment_extra = None
+        if has_attachment:
+            caption = label('Дополнение к приложению (необязательно)', wrap=True)
+            self.attachment_extra = QPlainTextEdit()
+            self.attachment_extra.setTabChangesFocus(True)
+            self.attachment_extra.setAccessibleName('Дополнение к приложению')
+            self.attachment_extra.setPlaceholderText('Например: копия протокола на 2 л.')
+            self.attachment_extra.setMinimumHeight(68)
+            caption.setBuddy(self.attachment_extra)
+            form.addWidget(caption)
+            form.addWidget(self.attachment_extra)
         form.addStretch()
         if self.inputs:
             next(iter(self.inputs.values())).setFocus()
+        elif self.attachment_extra is not None:
+            self.attachment_extra.setFocus()
 
     @staticmethod
     def bind_default(toggle, edit, default):
@@ -77,6 +91,9 @@ class TemplateFieldsDialog(FieldsDialog):
 
     def values(self):
         return {key: edit.text().strip() for key, edit in self.inputs.items()}
+
+    def attachment_addition(self):
+        return self.attachment_extra.toPlainText().strip() if self.attachment_extra is not None else ''
 
     def accept(self):
         for edit in self.inputs.values():
@@ -153,9 +170,19 @@ class TemplatesTab(QWidget):
         self.body.setMinimumHeight(200)
         self.body.edit.setAccessibleName('Текст шаблона')
         form_lay.addWidget(self.body)
+        caption = label('Текст приложения (необязательно)', 'fieldLabel')
+        self.attachment = QPlainTextEdit()
+        self.attachment.setTabChangesFocus(True)
+        self.attachment.setAccessibleName('Текст приложения шаблона')
+        self.attachment.setPlaceholderText('Например: спецификация на {количество листов} л.')
+        self.attachment.setMinimumHeight(68)
+        caption.setBuddy(self.attachment)
+        form_lay.addWidget(caption)
+        form_lay.addWidget(self.attachment)
         self.fields_btn = button('Настроить поля…', on_click=self.configure_fields)
         self.fields_btn.setToolTip('Вопросы и значения по умолчанию для полей в фигурных скобках.')
         self.body.changed.connect(self.update_fields_button)
+        self.attachment.textChanged.connect(self.update_fields_button)
         self.save_btn = button('Добавить', 'primary', self.save)
         self.cancel_btn = button('Отмена', on_click=self.cancel)
         top = QWidget()
@@ -195,11 +222,14 @@ class TemplatesTab(QWidget):
         if not active:
             self.for_configuration_control.setChecked(False)
 
+    def field_content(self):
+        return self.body.paragraphs() + templates.attachment_paragraphs(self.attachment.toPlainText())
+
     def update_fields_button(self):
-        self.fields_btn.setEnabled(bool(templates.fields(self.body.paragraphs())))
+        self.fields_btn.setEnabled(bool(templates.fields(self.field_content())))
 
     def configure_fields(self):
-        content = self.body.paragraphs()
+        content = self.field_content()
         names = templates.fields(content)
         if not names:
             return
@@ -211,6 +241,7 @@ class TemplatesTab(QWidget):
         return dict(name=self.name.text(), kind=self.kind.currentData(),
                     topic_id=self.topic.currentData(), active=self.active.isChecked(),
                     paragraphs=self.body.paragraphs(), field_options=self.field_options,
+                    attachment=self.attachment.toPlainText(),
                     for_configuration_control=self.for_configuration_control.isChecked())
 
     def state(self):
@@ -232,6 +263,7 @@ class TemplatesTab(QWidget):
         self.for_configuration_control.setChecked(False)
         self.field_options = {}
         self.body.reset()
+        self.attachment.clear()
         self.title.setText('Добавить шаблон')
         self.save_btn.setText('Добавить')
         self.baseline = self.state()
@@ -293,8 +325,9 @@ class TemplatesTab(QWidget):
         self.active.setChecked(bool(fresh['active']))
         self.for_configuration_control.setChecked(bool(fresh['for_configuration_control']))
         content = templates.paragraphs(fresh)
-        self.field_options = templates.field_options(fresh, content)
         self.body.set_paragraphs(content)
+        self.attachment.setPlainText(fresh['attachment'])
+        self.field_options = templates.field_options(fresh, self.field_content())
         self.title.setText('Изменить шаблон')
         self.save_btn.setText('Сохранить')
         self.baseline = self.state()

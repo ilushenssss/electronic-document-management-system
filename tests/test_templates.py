@@ -456,6 +456,61 @@ class TemplatesUiTest(unittest.TestCase):
             page.insert_template()
         self.assertEqual(page.body.plain_text(), 'Прошу проверить чертёж для согласования.')
 
+    def test_template_attachment_fields_append_and_appear_in_word(self):
+        from sz.ui.templates import TemplateFieldOptionsDialog, TemplateFieldsDialog
+
+        self.win.navigate('dirs', 'templates')
+        tab = self.win.pages['dirs'].current()
+        tab.name.setText('Шаблон с приложением')
+        tab.body.set_text('Прошу рассмотреть.')
+        tab.attachment.setPlainText('Спецификация на {листы} л.')
+        self.assertTrue(tab.fields_btn.isEnabled())
+
+        def configure(dialog):
+            dialog.inputs['листы']['question'].setText('Сколько листов?')
+            dialog.inputs['листы']['default'].setText('3')
+            return QDialog.Accepted
+
+        with patch.object(TemplateFieldOptionsDialog, 'exec_', configure):
+            tab.fields_btn.click()
+        tab.save()
+        tab.table.selectRow(0)
+        tab.edit_selected()
+        self.assertEqual(tab.attachment.toPlainText(), 'Спецификация на {листы} л.')
+        row_id = tab.edit_id
+
+        self.win.navigate('new')
+        page = self.picker(row_id)
+        page.attachment.setPlainText('Ранее добавленный документ.')
+        with patch.object(TemplateFieldsDialog, 'exec_', return_value=QDialog.Rejected):
+            page.insert_template()
+        self.assertEqual(page.body.plain_text(), '')
+        self.assertEqual(page.attachment.toPlainText(), 'Ранее добавленный документ.')
+
+        def fill(dialog):
+            self.assertEqual(dialog.inputs['листы'].accessibleName(), 'Сколько листов?')
+            dialog.use_default['листы'].click()
+            dialog.attachment_extra.setPlainText('Копия протокола.\nПеречень изменений.')
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(TemplateFieldsDialog, 'exec_', fill):
+            page.insert_template()
+        expected = 'Ранее добавленный документ.\nСпецификация на 3 л.\nКопия протокола.\nПеречень изменений.'
+        self.assertEqual(page.attachment.toPlainText(), expected)
+        self.assertEqual(page.body.plain_text(), 'Прошу рассмотреть.')
+
+        page.topic.setCurrentIndex(page.topic.findData(1))
+        page.executor.setCurrentIndex(page.executor.findData(1))
+        page.chosen = [1]
+        page.create()
+        memo = self.win.store.one('SELECT attachment, file_path FROM memos')
+        self.assertEqual(memo['attachment'], expected)
+        with zipfile.ZipFile(self.win.store.document_path(memo['file_path'])) as archive:
+            xml = archive.read('word/document.xml').decode()
+        for line in expected.splitlines():
+            self.assertIn(line, xml)
+
     def test_field_dialog_validation_and_escape(self):
         from sz.ui.templates import TemplateFieldsDialog
         dialog = TemplateFieldsDialog({'цель': 'Цель', 'дата': 'Дата'}, {'дата': '01.01.2026'})

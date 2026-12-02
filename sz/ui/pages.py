@@ -259,7 +259,9 @@ class NewMemoPage(Page):
 
     def apply_template(self, row):
         content = templates.paragraphs(row)
-        names = templates.fields(content)
+        attachment = templates.attachment_paragraphs(row.get('attachment'))
+        field_content = content + attachment
+        names = templates.fields(field_content)
         topic = next((r for r in self.topics if r['id'] == self.topic.currentData()), {})
         if not topic and row['topic_id']:
             topic = next((r for r in self.topics if r['id'] == row['topic_id']), {})
@@ -267,23 +269,30 @@ class NewMemoPage(Page):
         defaults = {'дата': self.date.date().toString('dd.MM.yyyy'),
                     'исполнитель': executor.get('full_name', ''), 'тематика': topic.get('name', '')}
         values = {}
-        if names:
-            options = templates.field_options(row, content)
-            dialog = TemplateFieldsDialog(names, defaults, self, options=options)
+        extra = ''
+        if names or attachment:
+            options = templates.field_options(row, field_content)
+            dialog = TemplateFieldsDialog(names, defaults, self, options=options, has_attachment=bool(attachment))
             if dialog.exec_() != QDialog.Accepted:
                 return
             values = dialog.values()
+            extra = dialog.attachment_addition()
         replace = row['kind'] == 'memo'
         if replace and self.body.plain_text().strip() and not self.win.confirm(
                 'Заменить весь текст СЗ шаблоном «%s»? Вставку можно отменить сочетанием Ctrl+Z.' % row['name']):
             return
-        ok, rendered = self.win.act(lambda: templates.render(content, values))
+        ok, rendered = self.win.act(lambda: (templates.render(content, values),
+                                             docx.rich_plain_text(templates.render(attachment, values))))
         if ok:
+            body, attachment_text = rendered
             if self.topic.currentData() is None and row['topic_id']:
                 index = self.topic.findData(row['topic_id'])
                 if index >= 0:
                     self.topic.setCurrentIndex(index)
-            self.body.insert_paragraphs(rendered, replace=replace)
+            self.body.insert_paragraphs(body, replace=replace)
+            if attachment_text:
+                addition = '\n'.join(part for part in (attachment_text, extra) if part)
+                self.attachment.appendPlainText(addition)
 
     def reload(self):
         s = self.store

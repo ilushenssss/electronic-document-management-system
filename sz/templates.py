@@ -14,6 +14,10 @@ def paragraphs(row):
         {'indent': True, 'runs': [{'text': line}]} for line in row.get('body', '').splitlines()]
 
 
+def attachment_paragraphs(text):
+    return [{'runs': [{'text': line}]} for line in docx.split_lines(text)]
+
+
 def fields(content):
     found = {}
     for paragraph in content:
@@ -121,8 +125,10 @@ def save_template(store, raw, row_id=None, expected_version=None):
     topic_id = raw.get('topic_id') or None
     active = bool(raw.get('active', True))
     linked = active and bool(raw.get('for_configuration_control'))
-    options = json.dumps(clean_field_options(content, raw.get('field_options')), ensure_ascii=False)
-    values = [name, kind, body, docx.dump_rich(content), topic_id, int(active), int(linked), options]
+    attachment = '\n'.join(docx.split_lines(raw.get('attachment')))
+    field_content = content + attachment_paragraphs(attachment)
+    options = json.dumps(clean_field_options(field_content, raw.get('field_options')), ensure_ascii=False)
+    values = [name, kind, body, docx.dump_rich(content), topic_id, int(active), int(linked), options, attachment]
 
     def save(s):
         if row_id is not None:
@@ -139,11 +145,11 @@ def save_template(store, raw, row_id=None, expected_version=None):
             s.run('UPDATE templates SET for_configuration_control=0, version=version+1 '
                   'WHERE for_configuration_control=1 AND id<>?', (row_id or 0,))
         if row_id is None:
-            s.run('INSERT INTO templates(name,kind,body,body_rich,topic_id,active,for_configuration_control,field_options) '
-                  'VALUES(?,?,?,?,?,?,?,?)', values)
+            s.run('INSERT INTO templates(name,kind,body,body_rich,topic_id,active,'
+                  'for_configuration_control,field_options,attachment) VALUES(?,?,?,?,?,?,?,?,?)', values)
             return s.one('SELECT last_insert_rowid() AS id')['id']
         s.run('UPDATE templates SET name=?,kind=?,body=?,body_rich=?,topic_id=?,active=?, '
-              'for_configuration_control=?,field_options=?,version=version+1 WHERE id=?', values + [row_id])
+              'for_configuration_control=?,field_options=?,attachment=?,version=version+1 WHERE id=?', values + [row_id])
         return row_id
     return store.write(save)
 
