@@ -33,11 +33,10 @@ class FieldsDialog(QDialog):
 
 
 class TemplateFieldsDialog(FieldsDialog):
-    def __init__(self, names, defaults, parent=None, options=None, has_attachment=False):
-        hint = ('Введите свои ответы или отметьте «По умолчанию», где оно задано.' if names else
-                'Шаблон добавит текст в приложение. При необходимости дополните его.')
-        height = 160 + len(names) * 75 + (105 if has_attachment else 0)
-        super().__init__('Заполнить поля шаблона', hint, height, 'Вставить', QVBoxLayout, parent)
+    def __init__(self, names, defaults, parent=None, options=None):
+        super().__init__('Заполнить поля шаблона',
+                         'Введите свои ответы или отметьте «По умолчанию», где оно задано.',
+                         160 + len(names) * 75, 'Вставить', QVBoxLayout, parent)
         form = self.form
         self.inputs = {}
         self.use_default = {}
@@ -59,22 +58,9 @@ class TemplateFieldsDialog(FieldsDialog):
             else:
                 form.addWidget(edit)
             self.inputs[key] = edit
-        self.attachment_extra = None
-        if has_attachment:
-            caption = label('Дополнение к приложению (необязательно)', wrap=True)
-            self.attachment_extra = QPlainTextEdit()
-            self.attachment_extra.setTabChangesFocus(True)
-            self.attachment_extra.setAccessibleName('Дополнение к приложению')
-            self.attachment_extra.setPlaceholderText('Например: копия протокола на 2 л.')
-            self.attachment_extra.setMinimumHeight(68)
-            caption.setBuddy(self.attachment_extra)
-            form.addWidget(caption)
-            form.addWidget(self.attachment_extra)
         form.addStretch()
         if self.inputs:
             next(iter(self.inputs.values())).setFocus()
-        elif self.attachment_extra is not None:
-            self.attachment_extra.setFocus()
 
     @staticmethod
     def bind_default(toggle, edit, default):
@@ -91,9 +77,6 @@ class TemplateFieldsDialog(FieldsDialog):
 
     def values(self):
         return {key: edit.text().strip() for key, edit in self.inputs.items()}
-
-    def attachment_addition(self):
-        return self.attachment_extra.toPlainText().strip() if self.attachment_extra is not None else ''
 
     def accept(self):
         for edit in self.inputs.values():

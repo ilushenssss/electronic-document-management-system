@@ -490,13 +490,12 @@ class TemplatesUiTest(unittest.TestCase):
         def fill(dialog):
             self.assertEqual(dialog.inputs['листы'].accessibleName(), 'Сколько листов?')
             dialog.use_default['листы'].click()
-            dialog.attachment_extra.setPlainText('Копия протокола.\nПеречень изменений.')
             dialog.accept()
             return dialog.result()
 
         with patch.object(TemplateFieldsDialog, 'exec_', fill):
             page.insert_template()
-        expected = 'Ранее добавленный документ.\nСпецификация на 3 л.\nКопия протокола.\nПеречень изменений.'
+        expected = 'Ранее добавленный документ.\nСпецификация на 3 л.'
         self.assertEqual(page.attachment.toPlainText(), expected)
         self.assertEqual(page.body.plain_text(), 'Прошу рассмотреть.')
 
@@ -510,6 +509,18 @@ class TemplatesUiTest(unittest.TestCase):
             xml = archive.read('word/document.xml').decode()
         for line in expected.splitlines():
             self.assertIn(line, xml)
+
+    def test_fixed_template_attachment_inserts_without_dialog(self):
+        from sz.ui.templates import TemplateFieldsDialog
+
+        row_id = templates.save_template(self.win.store, data(
+            text='Прошу рассмотреть.', attachment='Копия протокола.'))
+        self.win.navigate('new')
+        page = self.picker(row_id)
+        with patch.object(TemplateFieldsDialog, 'exec_', return_value=QDialog.Rejected) as dialog:
+            page.insert_template()
+        dialog.assert_not_called()
+        self.assertEqual(page.attachment.toPlainText(), 'Копия протокола.')
 
     def test_field_dialog_validation_and_escape(self):
         from sz.ui.templates import TemplateFieldsDialog

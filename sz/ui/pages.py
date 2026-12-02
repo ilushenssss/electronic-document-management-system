@@ -269,14 +269,12 @@ class NewMemoPage(Page):
         defaults = {'дата': self.date.date().toString('dd.MM.yyyy'),
                     'исполнитель': executor.get('full_name', ''), 'тематика': topic.get('name', '')}
         values = {}
-        extra = ''
-        if names or attachment:
+        if names:
             options = templates.field_options(row, field_content)
-            dialog = TemplateFieldsDialog(names, defaults, self, options=options, has_attachment=bool(attachment))
+            dialog = TemplateFieldsDialog(names, defaults, self, options=options)
             if dialog.exec_() != QDialog.Accepted:
                 return
             values = dialog.values()
-            extra = dialog.attachment_addition()
         replace = row['kind'] == 'memo'
         if replace and self.body.plain_text().strip() and not self.win.confirm(
                 'Заменить весь текст СЗ шаблоном «%s»? Вставку можно отменить сочетанием Ctrl+Z.' % row['name']):
@@ -291,8 +289,7 @@ class NewMemoPage(Page):
                     self.topic.setCurrentIndex(index)
             self.body.insert_paragraphs(body, replace=replace)
             if attachment_text:
-                addition = '\n'.join(part for part in (attachment_text, extra) if part)
-                self.attachment.appendPlainText(addition)
+                self.attachment.appendPlainText(attachment_text)
 
     def reload(self):
         s = self.store
