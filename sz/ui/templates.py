@@ -35,28 +35,36 @@ class FieldsDialog(QDialog):
 class TemplateFieldsDialog(FieldsDialog):
     def __init__(self, names, defaults, parent=None, options=None):
         super().__init__('Заполнить поля шаблона',
-                         'Введите свои ответы или отметьте «По умолчанию», где оно задано.',
-                         160 + len(names) * 75, 'Вставить', QVBoxLayout, parent)
+                         'Введите ответы. Галочка подставляет значение из шаблона.',
+                         160 + len(names) * 100, 'Вставить', QVBoxLayout, parent)
         form = self.form
         self.inputs = {}
         self.use_default = {}
         for key, name in names.items():
             settings = (options or {}).get(key, {})
-            question = settings.get('question', name + ':')
-            caption = label(question, wrap=True)
+            question = settings.get('question', '')
+            caption = label('{' + name + '}', wrap=True)
             caption.setTextFormat(Qt.PlainText)
             edit = QLineEdit(defaults.get(key, ''))
-            edit.setAccessibleName(question)
+            edit.setAccessibleName(question or name)
             caption.setBuddy(edit)
             form.addWidget(caption)
+            form.addWidget(edit)
             if 'default' in settings:
-                toggle = QCheckBox('По умолчанию')
-                toggle.setAccessibleName('По умолчанию. ' + question)
+                toggle = QCheckBox()
+                toggle.setAccessibleName((question + ' ' if question else '') + 'Подставить значение из шаблона')
+                text = label(question or 'По умолчанию', wrap=True)
+                text.setTextFormat(Qt.PlainText)
+                text.setBuddy(toggle)
+                row = hbox(toggle, text, stretch_end=False)
+                row.layout().setAlignment(toggle, Qt.AlignTop)
+                form.addWidget(row)
                 self.use_default[key] = toggle
                 self.bind_default(toggle, edit, settings['default'])
-                form.addWidget(hbox(edit, toggle, stretch_end=False))
-            else:
-                form.addWidget(edit)
+            elif question:
+                text = label(question, 'hint', wrap=True)
+                text.setTextFormat(Qt.PlainText)
+                form.addWidget(text)
             self.inputs[key] = edit
         form.addStretch()
         if self.inputs:
@@ -94,6 +102,7 @@ class TemplateFieldOptionsDialog(FieldsDialog):
                          'Задайте вопрос и при необходимости значение по умолчанию для каждого поля.',
                          145 + len(names) * 110, 'Применить', QFormLayout, parent)
         form = self.form
+        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.inputs = {}
         for key, name in names.items():
             caption = label('{' + name + '}', 'fieldLabel', wrap=True)
@@ -143,7 +152,7 @@ class TemplatesTab(QWidget):
         form.addRow('Вид:', self.kind)
         form.addRow('Тематика:', self.topic)
         form.addRow('', self.active)
-        form.addRow('', self.for_configuration_control)
+        form.addRow(self.for_configuration_control)
         form_lay.addLayout(form)
         form_lay.addWidget(label('Поля в фигурных скобках заполняются при вставке: '
                                 '{наименование}, {количество}, {цель}. '
@@ -153,7 +162,7 @@ class TemplatesTab(QWidget):
         self.body.setMinimumHeight(200)
         self.body.edit.setAccessibleName('Текст шаблона')
         form_lay.addWidget(self.body)
-        caption = label('Текст приложения (необязательно)', 'fieldLabel')
+        caption = label('Текст приложения (необязательно)', 'fieldLabel', wrap=True)
         self.attachment = QPlainTextEdit()
         self.attachment.setTabChangesFocus(True)
         self.attachment.setAccessibleName('Текст приложения шаблона')
@@ -275,7 +284,7 @@ class TemplatesTab(QWidget):
                       'По галочке' if row['for_configuration_control'] else ('Да' if row['active'] else 'Нет')]
             for j, value in enumerate(values):
                 item = cell(value, row['id'])
-                item.setToolTip(row['body'])
+                item.setToolTip('%s\n\n%s' % (value, row['body']))
                 self.table.setItem(i, j, item)
             if row['id'] == selected_id:
                 self.table.selectRow(i)

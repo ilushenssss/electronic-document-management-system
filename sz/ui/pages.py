@@ -93,10 +93,11 @@ def cell(text, data=None):
     return item
 
 
-def scrolled(widget):
+def scrolled(widget, horizontal=False):
     area = QScrollArea()
     area.setWidgetResizable(True)
-    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    if not horizontal:
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     widget.setObjectName('scrollBody')
     area.setWidget(widget)
     return area
@@ -156,10 +157,12 @@ class NewMemoPage(Page):
 
         lay.addWidget(field_label('Текст'))
         self.template_picker = QComboBox()
+        self.template_picker.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.template_picker.setAccessibleName('Шаблон СЗ или формулировка')
         self.template_insert = button('Вставить', on_click=self.insert_template)
         self.template_manage = button('Шаблоны…', 'link', lambda: self.win.navigate('dirs', 'templates'))
-        lay.addWidget(hbox(self.template_picker, self.template_insert, self.template_manage))
+        lay.addWidget(self.template_picker)
+        lay.addWidget(hbox(self.template_insert, self.template_manage))
         lay.addWidget(label('Полная СЗ заменяет текст; формулировка вставляется в позицию курсора.',
                             'hint', wrap=True))
         self.template_picker.currentIndexChanged.connect(
@@ -208,7 +211,7 @@ class NewMemoPage(Page):
 
         self.sheet = SheetView()
         splitter = QSplitter(Qt.Horizontal)
-        splitter.addWidget(scrolled(form))
+        splitter.addWidget(scrolled(form, horizontal=True))
         splitter.addWidget(sheet_frame(self.sheet))
         splitter.setStretchFactor(0, 5)
         splitter.setStretchFactor(1, 6)
@@ -1046,7 +1049,7 @@ class MemoPage(Page):
         self.sheet.setAcceptDrops(False)
         self.sheet.viewport().setAcceptDrops(False)
         splitter = QSplitter(Qt.Horizontal)
-        splitter.addWidget(scrolled(side))
+        splitter.addWidget(scrolled(side, horizontal=True))
         splitter.addWidget(sheet_frame(self.sheet))
         splitter.setStretchFactor(0, 4)
         splitter.setStretchFactor(1, 7)
@@ -1442,6 +1445,7 @@ class DirectoryTab(QWidget):
         box_lay.addWidget(self.form_title)
         form = QFormLayout()
         form.setLabelAlignment(Qt.AlignRight | Qt.AlignTop)
+        form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.inputs = {}
         for name, title, required, multiline in self.spec['fields']:
             if multiline:
@@ -1459,8 +1463,14 @@ class DirectoryTab(QWidget):
         box_lay.addWidget(hbox(self.save_btn, self.cancel_btn))
         lay.addWidget(box)
 
-        headers = [f[1] for f in self.spec['fields']] + (['Подписант'] if self.spec.get('signer') else [])
+        short_headers = {'head_position': 'Должность', 'head_name': 'ФИО руководителя',
+                         'head_name_dative': 'ФИО для СЗ'}
+        headers = [short_headers.get(f[0], f[1]) for f in self.spec['fields']]
+        if self.spec.get('signer'):
+            headers.append('Подписант')
         self.table = read_only_table(headers)
+        for col, field in enumerate(self.spec['fields']):
+            self.table.horizontalHeaderItem(col).setToolTip(field[1])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
         if self.spec.get('signer'):
@@ -1471,7 +1481,7 @@ class DirectoryTab(QWidget):
         lay.addWidget(self.table, 1)
         self.edit_btn = button('Изменить', on_click=self.edit_selected)
         self.delete_btn = button('Удалить', 'danger', self.delete_selected)
-        self.count = label('', 'muted')
+        self.count = label('', 'muted', wrap=True)
         lay.addWidget(hbox(self.edit_btn, self.delete_btn, None, self.count, stretch_end=False))
         self.set_editing(None)
 
@@ -1489,7 +1499,9 @@ class DirectoryTab(QWidget):
         self.table.setRowCount(len(self.rows))
         for row, r in enumerate(self.rows):
             for col, f in enumerate(fields):
-                self.table.setItem(row, col, cell(r[f[0]] or '—', r['id']))
+                item = cell(r[f[0]] or '—', r['id'])
+                item.setToolTip(item.text())
+                self.table.setItem(row, col, item)
             if self.spec.get('signer'):
                 self.table.setItem(row, len(fields), self.signer_item(r, signer))
             if any('\n' in str(r[f[0]] or '') for f in fields):
@@ -1593,20 +1605,20 @@ class SettingsTab(QWidget):
         self.org_name.setPlaceholderText('Каждая строка шапки с новой строки')
         self.org_name.setFixedHeight(80)
         f.addWidget(self.org_name)
-        f.addWidget(label('Печатается в шапке по центру полужирным. Переносы строк сохраняются как введены.', 'hint'))
+        f.addWidget(label('Печатается в шапке по центру полужирным. Переносы строк сохраняются как введены.', 'hint', wrap=True))
         f.addWidget(field_label('Город'))
         self.city = QLineEdit()
         self.city.setPlaceholderText('Например, Москва')
         self.city.setMaximumWidth(320)
         f.addWidget(self.city)
-        f.addWidget(label('Печатается под заголовком «СЛУЖЕБНАЯ ЗАПИСКА».', 'hint'))
+        f.addWidget(label('Печатается под заголовком «СЛУЖЕБНАЯ ЗАПИСКА».', 'hint', wrap=True))
         f.addWidget(field_label('Префикс номера'))
         self.prefix = QLineEdit()
         self.prefix.setMaxLength(20)
         self.prefix.setMaximumWidth(320)
         self.prefix.textChanged.connect(self.update_example)
         f.addWidget(self.prefix)
-        self.example = label('', 'hint')
+        self.example = label('', 'hint', wrap=True)
         f.addWidget(self.example)
         f.addWidget(field_label('Папка для документов Word'))
         self.output_dir = QLineEdit()

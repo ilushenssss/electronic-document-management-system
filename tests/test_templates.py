@@ -436,6 +436,13 @@ class TemplatesUiTest(unittest.TestCase):
         def fill(dialog):
             edit = dialog.inputs['документ']
             toggle = dialog.use_default['документ']
+            from PyQt5.QtWidgets import QLabel
+            labels = {caption.text(): caption for caption in dialog.findChildren(QLabel)}
+            self.assertIs(labels['{документ}'].buddy(), edit)
+            self.assertIs(labels['Что нужно проверить?'].buddy(), toggle)
+            self.assertTrue(labels['Что нужно проверить?'].wordWrap())
+            self.assertIn('{цель}', labels)
+            self.assertIn('Для чего?', labels)
             self.assertEqual(edit.accessibleName(), 'Что нужно проверить?')
             self.assertFalse(toggle.isChecked())
             self.assertEqual(edit.text(), '')
