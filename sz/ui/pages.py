@@ -657,7 +657,11 @@ class RegistryPage(Page):
 
         self.table = read_only_table(['Номер', 'Номер СЭД', 'Дата', 'Тематика', 'Текст СЗ', 'Кому', 'Исполнитель'])
         self.table.setShowGrid(True)
+        self.row_height_timer = QTimer(self)
+        self.row_height_timer.setSingleShot(True)
+        self.row_height_timer.timeout.connect(self.table.resizeRowsToContents)
         header = self.table.horizontalHeader()
+        header.sectionResized.connect(self.schedule_row_heights)
         header.setSectionResizeMode(QHeaderView.Interactive)
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
@@ -751,7 +755,7 @@ class RegistryPage(Page):
                 self.table.setItem(row, col, item)
             if m['id'] == selected:
                 self.table.selectRow(row)
-        self.table.resizeRowsToContents()
+        self.schedule_row_heights()
         folders = [(m['id'], s.abs_path('/'.join(scans.memo_folder(s, m)))) for m in memos]
         self._pdf_pending = (s.root, folders)
         if not self._pdf_timer.isActive():
@@ -775,6 +779,14 @@ class RegistryPage(Page):
         self.prev_btn.setEnabled(self.page > 0)
         self.next_btn.setEnabled(self.page + 1 < self.page_count)
         self.update_buttons()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.schedule_row_heights()
+
+    def schedule_row_heights(self):
+        # Высота переноса зависит от ширины столбцов после размещения реестра.
+        self.row_height_timer.start(0)
 
     def _start_pdf_check(self):
         root, folders = self._pdf_pending

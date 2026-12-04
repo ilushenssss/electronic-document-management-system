@@ -373,6 +373,33 @@ class WindowTest(unittest.TestCase):
             finally:
                 win.close()
 
+    def test_registry_row_height_on_first_open(self):
+        from PyQt5.QtTest import QTest
+        from sz.ui.window import MainWindow
+        from test_paging import fill_registry
+
+        with tempfile.TemporaryDirectory() as root:
+            store = Store(root)
+            store.open()
+            fill_registry(store, 1)
+            store.write(lambda s: s.run('UPDATE memos SET body = ?', ('Текст записки. ' * 14,)))
+            store.close()
+
+            app = QApplication.instance() or QApplication([])
+            win = MainWindow(lambda: root)
+            try:
+                win.resize(1280, 800)
+                win.show()
+                self.assertTrue(win.connect())
+                QTest.qWait(30)
+                table = win.pages['list'].table
+                self.assertEqual(table.rowCount(), 1)
+                first_height = table.rowHeight(0)
+                table.resizeRowsToContents()
+                self.assertEqual(first_height, table.rowHeight(0))
+            finally:
+                win.close()
+
     def test_registry_page_navigation_and_filter_reset(self):
         from sz.ui.window import MainWindow
         from test_paging import fill_registry
