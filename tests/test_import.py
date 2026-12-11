@@ -106,7 +106,8 @@ class ImportJournalTest(unittest.TestCase):
                          [(1, 'Отдел кадров'), (None, 'Бухгалтерия')])
         # В документе адресат, которого нет в справочнике, печатается как в журнале, без пустых строк
         from sz import docx
-        blocks = [b.get('text') for b in docx.memo_blocks(m2, to2) if b.get('align') == 'right']
+        recipients = next(b['columns'][1] for b in docx.memo_blocks(m2, to2) if 'columns' in b)
+        blocks = [b['text'] for b in recipients if 'text' in b]
         self.assertEqual(blocks, ['Начальнику отдела кадров', 'Петрову П.П.', 'Бухгалтерия'])
         self.assertIsNotNone(m2['topic_id'])  # новая тематика добавлена в справочник
         self.assertTrue(store.one("SELECT * FROM topics WHERE name = 'Ремонт помещений'"))

@@ -17,6 +17,7 @@ def twips(cm):
 
 
 TEXT_WIDTH = 11906 - twips(2.5) - twips(1)  # ширина текста между полями
+TOPIC_WIDTH_PERCENT = 45
 MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля',
               'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
@@ -166,6 +167,7 @@ def memo_blocks(m, addressees, preview=False):
       {text | runs, bold, align, first_line, size} - абзац;
           runs - список {text, bold, italic, underline, size}
       {split: [слева, справа], size}               - строка с двумя краями
+      {columns: [абзацы слева, абзацы справа]}   - тематика и адресаты
       {blank: True}                                - пустая строка
 
     В режиме preview незаполненные значения заменяются словарями {'ph': 'подсказка'}.
@@ -194,27 +196,25 @@ def memo_blocks(m, addressees, preview=False):
         add({'text': {'ph': 'Город — укажите в настройках'}, 'align': 'center'})
 
     date = format_long_date(m['memo_date']) if m.get('memo_date') else v('', 'дата')
-    add({'split': [date, '№%s' % m.get('reg_number', '')]})
 
     # Адресаты: должность и Фамилия И.О. отдельными строками
-    if addressees:
-        blocks = []
-        for i, a in enumerate(addressees):
-            if i:
-                blocks.append({'blank': True})
-            blocks.append({'text': a['head_position'], 'align': 'right'})
-            # У адресатов из перенесённого журнала, которых нет в справочнике, ФИО нет
-            if addressee_name(a):
-                blocks.append({'text': addressee_name(a), 'align': 'right'})
-        add(*blocks)
-    elif preview:
-        add({'text': {'ph': 'Должность адресата'}, 'align': 'right'},
-            {'text': {'ph': 'Фамилия И.О.'}, 'align': 'right'})
+    recipients = []
+    for i, a in enumerate(addressees):
+        if i:
+            recipients.append({'blank': True})
+        recipients.append({'text': a['head_position'], 'align': 'right'})
+        # У адресатов из перенесённого журнала, которых нет в справочнике, ФИО нет.
+        if addressee_name(a):
+            recipients.append({'text': addressee_name(a), 'align': 'right'})
+    if not addressees and preview:
+        recipients = [{'text': {'ph': 'Должность адресата'}, 'align': 'right'},
+                      {'text': {'ph': 'Фамилия И.О.'}, 'align': 'right'}]
 
-    topic_blocks = [{'text': v(m.get('topic_name'), 'Тематика работ')}]
+    topic = [{'text': v(m.get('topic_name'), 'Тематика работ')}]
     if m.get('configuration_control'):
-        topic_blocks.append({'text': 'Для конфигурационного\nконтроля'})
-    add(*topic_blocks)
+        topic.append({'text': 'Для конфигурационного\nконтроля'})
+    add({'split': [date, '№%s' % m.get('reg_number', '')]},
+        {'columns': [topic, recipients]})
 
     add({'text': greeting(addressees) or v('', 'Уважаемый Имя Отчество!'), 'align': 'center'})
 
@@ -286,7 +286,25 @@ def run_xml(run, size=FONT_SIZE):
     return '<w:r><w:rPr>%s</w:rPr>%s</w:r>' % (rpr, content)
 
 
+def columns_xml(columns):
+    left_width = TEXT_WIDTH * TOPIC_WIDTH_PERCENT // 100
+    widths = (left_width, TEXT_WIDTH - left_width)
+    grid = ''.join('<w:gridCol w:w="%d"/>' % width for width in widths)
+    cells = []
+    for index, (width, blocks) in enumerate(zip(widths, columns)):
+        margin = twips(0.35) if index else 0
+        cells.append('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>'
+                     '<w:tcMar><w:left w:w="%d" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar>'
+                     '<w:vAlign w:val="top"/></w:tcPr>%s</w:tc>'
+                     % (width, margin, ''.join(block_xml(b) for b in blocks) or '<w:p/>'))
+    return ('<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/>'
+            '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>%s</w:tblGrid>'
+            '<w:tr>%s</w:tr></w:tbl>' % (TEXT_WIDTH, grid, ''.join(cells)))
+
+
 def block_xml(blk):
+    if blk.get('columns'):
+        return columns_xml(blk['columns'])
     ppr = []
     if blk.get('blank'):
         runs = []

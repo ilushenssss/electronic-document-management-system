@@ -179,6 +179,13 @@ def sheet_html(blocks):
             style += ' line-height:%d%%;' % (b['line_spacing'] * 100 // 240)
         if b.get('blank'):
             parts.append('<p style="%s">&nbsp;</p>' % style)
+        elif b.get('columns'):
+            left, right = b['columns']
+            width = docx.TOPIC_WIDTH_PERCENT
+            parts.append('<table width="100%%" border="0" cellspacing="0" cellpadding="0" style="%s">'
+                         '<tr><td width="%d%%" valign="top">%s</td>'
+                         '<td width="%d%%" valign="top">%s</td></tr></table>'
+                         % (style, width, sheet_html(left), 100 - width, sheet_html(right)))
         elif b.get('split'):
             left, right = b['split']
             parts.append('<table width="100%%" border="0" cellspacing="0" cellpadding="0" style="%s">'

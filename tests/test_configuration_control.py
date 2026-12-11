@@ -24,18 +24,28 @@ class ConfigurationControlTest(unittest.TestCase):
         self.root.cleanup()
 
     def test_note_follows_topic_without_blank_and_has_word_line_break(self):
+        memo = {'memo_date': '2026-03-05', 'topic_name': 'Закупка', 'configuration_control': 1}
+        recipients = [{'head_position': 'Начальнику отдела кадров'}, {'head_position': 'Бухгалтерии'}]
         for preview in (False, True):
-            memo = {'topic_name': 'Закупка', 'configuration_control': 1}
-            blocks = docx.memo_blocks(memo, [], preview=preview)
-            topic_index = next(i for i, b in enumerate(blocks) if b.get('text') == 'Закупка')
-            self.assertEqual(blocks[topic_index + 1].get('text'), NOTE)
-        document = ET.fromstring(docx.document_xml(memo, []))
-        paragraphs = document.findall('w:body/w:p', NS)
-        index = next(i for i, p in enumerate(paragraphs) if ''.join(p.itertext()) == 'Закупка')
-        self.assertEqual([t.text for t in paragraphs[index + 1].findall('.//w:t', NS)],
+            blocks = docx.memo_blocks(memo, recipients, preview=preview)
+            index = next(i for i, block in enumerate(blocks) if 'columns' in block)
+            self.assertEqual(blocks[index - 1]['split'][0], '05 марта 2026 г.')
+            left, right = blocks[index]['columns']
+            self.assertEqual([b['text'] for b in left], ['Закупка', NOTE])
+            self.assertEqual(right[0]['text'], 'Начальнику отдела кадров')
+            self.assertTrue(right[1]['blank'])
+            self.assertEqual(right[2]['text'], 'Бухгалтерии')
+        document = ET.fromstring(docx.document_xml(memo, recipients))
+        left, right = document.findall('w:body/w:tbl/w:tr/w:tc', NS)
+        paragraphs = left.findall('w:p', NS)
+        self.assertEqual(''.join(paragraphs[0].itertext()), 'Закупка')
+        self.assertEqual([t.text for t in paragraphs[1].findall('.//w:t', NS)],
                          ['Для конфигурационного', 'контроля'])
-        self.assertEqual(len(paragraphs[index + 1].findall('.//w:br', NS)), 1)
-        self.assertFalse(any(b.get('text') == NOTE for b in docx.memo_blocks({'topic_name': 'Закупка'}, [])))
+        self.assertEqual(len(paragraphs[1].findall('.//w:br', NS)), 1)
+        self.assertEqual(''.join(right.find('w:p', NS).itertext()), 'Начальнику отдела кадров')
+        blocks = docx.memo_blocks({'topic_name': 'Закупка'}, [])
+        left = next(b['columns'][0] for b in blocks if 'columns' in b)
+        self.assertEqual([b['text'] for b in left], ['Закупка'])
 
     def test_creation_persistence_editing_and_updated_word(self):
         data = dict(memo_data(), configuration_control=True)
