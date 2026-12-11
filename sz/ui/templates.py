@@ -3,7 +3,7 @@ import json
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
-                             QHeaderView, QLineEdit, QPlainTextEdit, QSplitter, QVBoxLayout, QWidget)
+                             QHeaderView, QLineEdit, QPlainTextEdit, QSizePolicy, QSplitter, QVBoxLayout, QWidget)
 
 from .. import templates
 from .common import button, hbox, label, panel
@@ -52,12 +52,14 @@ class TemplateFieldsDialog(FieldsDialog):
             form.addWidget(edit)
             if 'default' in settings:
                 toggle = QCheckBox()
+                toggle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
                 toggle.setAccessibleName((question + ' ' if question else '') + 'Подставить значение из шаблона')
                 text = label(question or 'По умолчанию', wrap=True)
                 text.setTextFormat(Qt.PlainText)
                 text.setBuddy(toggle)
-                row = hbox(toggle, text, stretch_end=False)
+                row = hbox(toggle, text, stretch_end=False, spacing=5)
                 row.layout().setAlignment(toggle, Qt.AlignTop)
+                row.layout().setStretchFactor(text, 1)
                 form.addWidget(row)
                 self.use_default[key] = toggle
                 self.bind_default(toggle, edit, settings['default'])
