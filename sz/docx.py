@@ -213,8 +213,8 @@ def memo_blocks(m, addressees, preview=False):
     topic = [{'text': v(m.get('topic_name'), 'Тематика работ')}]
     if m.get('configuration_control'):
         topic.append({'text': 'Для конфигурационного\nконтроля'})
-    add({'split': [date, '№%s' % m.get('reg_number', '')]},
-        {'columns': [topic, recipients]})
+    add({'split': [date, '№%s' % m.get('reg_number', '')]})
+    add({'columns': [topic, recipients]})
 
     add({'text': greeting(addressees) or v('', 'Уважаемый Имя Отчество!'), 'align': 'center'})
 

@@ -29,7 +29,8 @@ class ConfigurationControlTest(unittest.TestCase):
         for preview in (False, True):
             blocks = docx.memo_blocks(memo, recipients, preview=preview)
             index = next(i for i, block in enumerate(blocks) if 'columns' in block)
-            self.assertEqual(blocks[index - 1]['split'][0], '05 марта 2026 г.')
+            self.assertEqual(blocks[index - 2]['split'][0], '05 марта 2026 г.')
+            self.assertEqual(blocks[index - 1], {'blank': True})
             left, right = blocks[index]['columns']
             self.assertEqual([b['text'] for b in left], ['Закупка', NOTE])
             self.assertEqual(right[0]['text'], 'Начальнику отдела кадров')
