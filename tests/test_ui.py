@@ -400,6 +400,58 @@ class WindowTest(unittest.TestCase):
             finally:
                 win.close()
 
+    def test_registry_filters_narrow_each_other_across_all_pages(self):
+        from sz.ui.window import MainWindow
+        from test_paging import fill_registry
+
+        with tempfile.TemporaryDirectory() as root:
+            store = Store(root)
+            store.open()
+            fill_registry(store, 3)
+
+            def prepare(s):
+                s.run("UPDATE memos SET executor_name = 'Другой исполнитель', year = 2025 WHERE number = 1")
+                s.run("UPDATE memos SET sed_number = 'Номер СЭД' WHERE number = 3")
+                s.run("UPDATE memos SET topic_id = (SELECT id FROM topics WHERE name = ?) WHERE number = 1",
+                      ('Другая тематика',))
+
+            from sz import actions
+            actions.save_directory_row(store, 'topics', {'name': 'Другая тематика'})
+            store.write(prepare)
+            store.close()
+            app = QApplication.instance() or QApplication([])
+            win = MainWindow(lambda: root)
+
+            def options(combo):
+                return [combo.itemData(index) for index in range(1, combo.count())]
+
+            try:
+                self.assertTrue(win.connect())
+                registry = win.pages['list']
+                registry.PAGE_SIZE = 1
+                registry.reload()
+                executor = registry.executor_filter
+                recipient = registry.addressee_filter
+                self.assertEqual(len(options(recipient)), 2)
+                executor.setCurrentIndex(executor.findData('Другой исполнитель'))
+                self.assertEqual(options(recipient), ['Отдел кадров'])
+                self.assertEqual(options(registry.year), [2025])
+                self.assertEqual(len(options(registry.topic)), 1)
+                self.assertEqual(registry.topic.itemText(1), 'Другая тематика')
+                registry.reset_filters()
+                recipient.setCurrentIndex(recipient.findData('Бухгалтерия'))
+                self.assertEqual(len(options(executor)), 1)
+                self.assertNotIn('Другой исполнитель', options(executor))
+                self.assertEqual(options(registry.year), [2026])
+                registry.missing_sed.setChecked(True)
+                self.assertEqual(registry.page_count, 1)
+                self.assertEqual(recipient.currentData(), 'Бухгалтерия')
+                registry.reset_filters()
+                self.assertEqual(len(options(executor)), 2)
+                self.assertEqual(len(options(recipient)), 2)
+            finally:
+                win.close()
+
     def test_registry_page_navigation_and_filter_reset(self):
         from sz.ui.window import MainWindow
         from test_paging import fill_registry

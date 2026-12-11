@@ -350,6 +350,29 @@ def _memo_filter(q='', topic_id=None, year=None, executor_name=None, addressee_d
     return sql, params
 
 
+def registry_filter_options(store, q='', topic_id=None, year=None, executor_name=None,
+                            addressee_department=None, missing_sed=False):
+    """Для каждого списка учитываем все ограничения, кроме его собственного."""
+    filters = [q, topic_id, year, executor_name, addressee_department, missing_sed]
+    queries = (
+        ('topics.id AS id, topics.name AS name', ' JOIN topics ON topics.id = memos.topic_id', 'name IS NOT NULL', 'name'),
+        ('memos.year AS id', '', 'memos.year IS NOT NULL', 'id DESC'),
+        ('memos.executor_name AS id', '', "memos.executor_name <> ''", 'id'),
+        ('recipients.department AS id', ' JOIN memo_addressees recipients ON recipients.memo_id = memos.id',
+         "recipients.department <> ''", 'id'),
+    )
+    result = []
+    for index, (columns, join, condition, order) in enumerate(queries, start=1):
+        other = filters.copy()
+        other[index] = None
+        where, params = _memo_filter(*other)
+        # Фильтры вычисляются по memos до присоединения справочников и адресатов.
+        result.append(store.all(
+            'SELECT DISTINCT ' + columns + ' FROM (SELECT * FROM memos' + where + ') AS memos' +
+            join + ' WHERE ' + condition + ' ORDER BY ' + order, params))
+    return result
+
+
 def search_memos(store, q='', topic_id=None, year=None, executor_name=None, addressee_department=None, missing_sed=False):
     where, params = _memo_filter(q, topic_id, year, executor_name, addressee_department, missing_sed)
     return store.all('SELECT * FROM memos' + where + ' ORDER BY year DESC, number DESC', params)

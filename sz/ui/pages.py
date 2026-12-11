@@ -690,28 +690,18 @@ class RegistryPage(Page):
 
     def reload(self):
         s = self.store
-        fill_combo(self.topic, s.all('SELECT * FROM topics ORDER BY name'), lambda t: t['name'], 'Все тематики')
-        # Исторические значения из СЗ доступны и после изменения/удаления справочника.
-        fill_combo(self.executor_filter, s.all(
-            "SELECT DISTINCT executor_name AS id FROM memos WHERE executor_name <> '' ORDER BY executor_name"),
-            lambda r: r['id'], 'Все исполнители')
-        fill_combo(self.addressee_filter, s.all(
-            "SELECT DISTINCT department AS id FROM memo_addressees WHERE department <> '' ORDER BY department"),
-            lambda r: r['id'], 'Все адресаты')
-        years = [r['year'] for r in s.all('SELECT DISTINCT year FROM memos ORDER BY year DESC')]
-        current = self.year.currentData()
-        self.year.blockSignals(True)
-        self.year.clear()
-        self.year.addItem('Все годы', None)
-        for y in years:
-            self.year.addItem(str(y), y)
-        self.year.setCurrentIndex(max(0, self.year.findData(current)) if current else 0)
-        self.year.blockSignals(False)
-
+        combos = (self.topic, self.year, self.executor_filter, self.addressee_filter)
         q = self.q.text().strip()
-        filters = (q, self.topic.currentData(), self.year.currentData(),
-                   self.executor_filter.currentData(), self.addressee_filter.currentData(),
-                   self.missing_sed.isChecked())
+        filters = (q, *(combo.currentData() for combo in combos), self.missing_sed.isChecked())
+        options = actions.registry_filter_options(s, *filters)
+        placeholders = ('Все тематики', 'Все годы', 'Все исполнители', 'Все адресаты')
+        for combo, rows, placeholder in zip(combos, options, placeholders):
+            current = combo.currentData()
+            # Сохраняем активный фильтр при поиске без совпадений, чтобы его можно было сбросить.
+            if current is not None and not any(row['id'] == current for row in rows):
+                rows.append({'id': current, 'name': combo.currentText()})
+            fill_combo(combo, rows, lambda row: row.get('name', str(row['id'])), placeholder)
+
         if filters != self._filter_state:
             self.page = 0
             self._filter_state = filters
